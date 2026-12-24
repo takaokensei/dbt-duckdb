@@ -33,6 +33,19 @@ _QUOTED_WRITE_OPTIONS = frozenset(
     {"delimiter", "delim", "sep", "quote", "escape", "null", "nullstr"}
 )
 
+# COPY options that are quoted too, unless given in single or double quotes.
+_TEXT_WRITE_OPTIONS = frozenset(
+    {
+        "dateformat",
+        "date_format",
+        "timestampformat",
+        "timestamp_format",
+        "filename_pattern",
+        "prefix",
+        "suffix",
+    }
+)
+
 # read option -> the spellings COPY and the readers accept for it
 _DATE_READ_OPTION_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("dateformat", ("dateformat", "date_format")),
@@ -260,6 +273,9 @@ class ExternalModelPlan:
         parts = [f"'{escape_sql_string(target_location)}'"]
         for key, value in read_options.items():
             if isinstance(value, str):
+                # The value may be escaped already, as in csv_read_options={"quote": "''"}
+                if "'" in value.replace("''", ""):
+                    value = escape_sql_string(value)
                 parts.append(f"{key}='{value}'")
             else:
                 parts.append(f"{key}={value}")
@@ -363,7 +379,10 @@ def build_external_plan(
         # String values are quoted here unless given already quoted, as in
         # options={"null": "'NA'"}; a lone "'" is a value, not a quoted string.
         v_str = str(v)
-        if k in _QUOTED_WRITE_OPTIONS and not (len(v_str) >= 2 and v_str[0] == v_str[-1] == "'"):
+        surrounding = v_str[0] if len(v_str) >= 2 and v_str[0] == v_str[-1] else ""
+        if (k in _QUOTED_WRITE_OPTIONS and surrounding != "'") or (
+            k in _TEXT_WRITE_OPTIONS and surrounding not in ("'", '"')
+        ):
             write_parts.append(f"{k} '{escape_sql_string(v_str)}'")
         else:
             write_parts.append(f"{k} {v}")

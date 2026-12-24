@@ -33,6 +33,13 @@ CSV_EXPLICIT_FORMAT = """
 select date '2024-02-01' as d
 """
 
+CSV_UNQUOTED_OPTIONS = """
+{{ config(materialized='external', format='csv',
+          options={'dateformat': '%d/%m/%Y', 'timestampformat': '%d/%m/%Y %H:%M', 'quote': "'"},
+          csv_read_options={'dateformat': '%d/%m/%Y', 'timestampformat': '%d/%m/%Y %H:%M', 'quote': "'"}) }}
+select date '2024-02-01' as d, timestamp '2024-02-01 08:30:00' as ts, 'a,b' as label
+"""
+
 
 @pytest.mark.skipif(
     Version(duckdb.__version__) < Version("1.5.0"),
@@ -55,6 +62,7 @@ class TestExternalCsvReadOptions:
             "csv_delimiter.sql": CSV_DELIMITER,
             "csv_dialect.sql": CSV_DIALECT,
             "explicit_format.sql": CSV_EXPLICIT_FORMAT,
+            "unquoted_options.sql": CSV_UNQUOTED_OPTIONS,
             "downstream_dates.sql": "select * from {{ ref('csv_dates') }}",
             "downstream_dialect.sql": "select * from {{ ref('csv_dialect') }}",
         }
@@ -74,6 +82,12 @@ class TestExternalCsvReadOptions:
         assert project.run_sql(f"select id, label from {dialect}", fetch="one") == (1, "a^b~c")
         assert project.run_sql(f"select d from {explicit}", fetch="one") == (
             datetime.date(2024, 1, 2),
+        )
+        unquoted = relation_from_name(project.adapter, "unquoted_options")
+        assert project.run_sql(f"select d, ts, label from {unquoted}", fetch="one") == (
+            datetime.date(2024, 2, 1),
+            datetime.datetime(2024, 2, 1, 8, 30),
+            "a,b",
         )
 
         DuckDBConnectionManager.close_all_connections()

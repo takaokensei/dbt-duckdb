@@ -126,6 +126,14 @@ class TestExternalPlan(unittest.TestCase):
             ("k.csv", {"quote": "'"}, "quote '''', format csv, header 1"),
             ("l.csv", {"null": "it's null"}, "null 'it''s null', format csv, header 1"),
             ("m.csv", {"null": "'it''s null'"}, "null 'it''s null', format csv, header 1"),
+            ("n.csv", {"dateformat": "%d/%m"}, "dateformat '%d/%m', format csv, header 1"),
+            ("o.csv", {"dateformat": "'%d/%m'"}, "dateformat '%d/%m', format csv, header 1"),
+            ("p.csv", {"dateformat": '"%d/%m"'}, 'dateformat "%d/%m", format csv, header 1'),
+            (
+                "q.parquet",
+                {"filename_pattern": "part_{i}"},
+                "filename_pattern 'part_{i}', format parquet",
+            ),
         ]
 
         for loc, opts, expected in data:
@@ -428,6 +436,16 @@ class TestExternalPlan(unittest.TestCase):
             "nullstr='NA', compression='gzip', header=False, "
             "names=['id'], hive_types={'ds': 'DATE'})",
         )
+
+    def test_read_sql_escapes_quotes_in_options(self):
+        for value, expected in (
+            ("'", "''''"),
+            ("''", "''''"),
+            ("it's", "'it''s'"),
+            ("NA", "'NA'"),
+        ):
+            plan = build_external_plan("a.csv", csv_read_options={"nullstr": value})
+            assert f"nullstr={expected}" in plan.read_sql()
 
     def test_read_sql_unquotes_quoted_compression_option(self):
         plan = build_external_plan(
